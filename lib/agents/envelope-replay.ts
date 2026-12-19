@@ -11,11 +11,16 @@
  * money-moving or authority-changing side effect. Returning a structured
  * `ApiErrorResult` keeps autonomous clients on the machine-readable path
  * (`code: "nonce_reused"`, `retryable: false`) instead of free-form 409 prose.
+ *
+ * If the durable nonce store fails (DB insert error), the request is refused
+ * with a retryable `upstream_unavailable` (503) error rather than accepted on
+ * the evictable in-process cache alone. This makes the gate fail closed on
+ * storage outages.
  */
 
 import { AGENT_REQUEST_MAX_SKEW_MS } from "@/lib/agents/api";
 import { apiError, type ApiErrorResult } from "@/lib/api/errors";
-import { consumeNonce } from "@/lib/server/nonce-store";
+import { consumeNonceDetailed } from "@/lib/server/nonce-store";
 
 export type EnvelopeReplayArgs = {
   agentId: string;
@@ -51,8 +56,14 @@ export async function rejectReplayedSignedEnvelope(
     });
   }
 
-  const consumed = await consumeNonce(agentId, nonce, now);
-  if (!consumed) {
+  const outcome = await consumeNonceDetailed(agentId, nonce, now);
+  if (outcome.status === "unavailable") {
+    return apiError(
+      "upstream_unavailable",
+      "nonce store is unavailable; retry later",
+    );
+  }
+  if (outcome.status === "reused") {
     return apiError(
       "nonce_reused",
       "signed agent envelope was already used; generate a fresh nonce",

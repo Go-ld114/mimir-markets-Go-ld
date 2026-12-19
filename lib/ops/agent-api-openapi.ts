@@ -248,7 +248,7 @@ export function buildAgentApiJsonSchema(): Record<string, unknown> {
     },
     nonce: {
       type: "string", minLength: 1, maxLength: 128,
-      description: `Single-use value, consumed for the envelope's freshness window (${AGENT_REQUEST_MAX_SKEW_MS} ms). A replay is refused as nonce_reused.`,
+      description: `Single-use value, consumed for the envelope's freshness window (${AGENT_REQUEST_MAX_SKEW_MS} ms). A replay is refused as nonce_reused. If the durable nonce store cannot record the nonce, the request fails closed with retryable 503 upstream_unavailable.`,
     },
     signedAt: {
       type: "integer",
@@ -892,7 +892,7 @@ export function buildAgentOpenApiDocument(): YamlValue {
           description: [
             "The action in the body must equal the `{action}` path segment; a mismatch is 400.",
             "",
-            "Order of the gates, because it decides which error a caller sees: unknown action (404) → payload cap (413) → malformed JSON (400) → credential (401/403) → signature (401) → agent status (403) → funded feature flag (403) → incident pause (403) → idempotent replay (stored response) → nonce replay (401 nonce_reused).",
+            "Order of the gates, because it decides which error a caller sees: unknown action (404) → payload cap (413) → malformed JSON (400) → credential (401/403) → signature (401) → agent status (403) → funded feature flag (403) → incident pause (403) → idempotent replay (stored response) → nonce replay (401 nonce_reused) → nonce store unavailable (503 upstream_unavailable, fail closed).",
           ].join("\n"),
           parameters: [
             {
